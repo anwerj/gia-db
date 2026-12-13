@@ -63,6 +63,7 @@ GiaDB defines the semantics. Implementations use GitHub APIs to work with the da
 | [`CONSTITUTION.md`](CONSTITUTION.md) | Repository policy for maintainers and coding agents |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Local checks and review expectations |
 | [`RELEASING.md`](RELEASING.md) | Component tags and release rules |
+| [`INTEGRATIONS.md`](INTEGRATIONS.md) | Connect a GitHub repository as the database |
 
 Python and TypeScript are planned and are not implemented here. The MCP adapter is the Go command in [`mcp/`](mcp/).
 
@@ -81,6 +82,27 @@ Examples include:
 Imagine giving Cursor, Claude, OpenCode, and other tools access to the same collection of skills and working preferences—without running another database just to store them.
 
 That's the kind of problem GiaDB is meant to explore.
+
+## Connect a GitHub repository
+
+A GitHub repository is the database. Create one for this data, with Issues enabled, then give GiaDB a token that can read and write issues in that repository.
+
+Every issue that is not a pull request is a resource, so keep this repository for GiaDB records.
+
+1. Create the repository. The example in the screenshots is `anwerj/gia-db-example-store`.
+2. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Set the resource owner to the account that owns the repository, choose **Only select repositories**, and select that repository.
+3. Grant **Issues: Read and write**. Leave **Metadata** at **Read-only**. GitHub requires Metadata.
+4. Copy the token when GitHub shows it, and keep it outside the repository.
+
+`gia-mcp` reads the connection from the environment. `GIADB_TOKEN` is preferred; `GITHUB_TOKEN` is used when `GIADB_TOKEN` is unset.
+
+```sh
+export GIADB_OWNER=anwerj
+export GIADB_REPOSITORY=gia-db-example-store
+export GIADB_TOKEN=github_pat_...
+```
+
+The Go SDK takes the same three values as `Owner`, `Repository`, and `Token`. Field-by-field setup, the token screenshots, and an MCP client example are in [`INTEGRATIONS.md`](INTEGRATIONS.md).
 
 ## API at a glance
 
