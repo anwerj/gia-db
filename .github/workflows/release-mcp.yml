@@ -59,15 +59,46 @@ jobs:
         working-directory: mcp
         run: go test -race ./...
 
-      - name: Build
+      - name: Build release binaries
         working-directory: mcp
-        run: go build -o gia-mcp .
+        run: |
+          set -eu
+          rm -rf dist
+          mkdir -p dist
+          for target in \
+            linux/amd64 \
+            linux/arm64 \
+            darwin/amd64 \
+            darwin/arm64 \
+            windows/amd64 \
+            windows/arm64
+          do
+            goos="${target%/*}"
+            goarch="${target#*/}"
+            ext=""
+            if [ "$goos" = "windows" ]; then
+              ext=".exe"
+            fi
+            out="dist/gia-mcp-${goos}-${goarch}${ext}"
+            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -o "$out" .
+          done
+          (cd dist && sha256sum gia-mcp-* > SHA256SUMS && sha256sum -c SHA256SUMS)
 
-      - name: Upload binary
+      - name: Upload binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: gia-mcp-linux-amd64
-          path: mcp/gia-mcp
+          name: gia-mcp-release-assets
+          path: mcp/dist/
+
+      - name: Record validation
+        run: |
+          {
+            echo "### MCP validation"
+            echo "Commit: \`${GITHUB_SHA}\`"
+            echo "Event: \`${GITHUB_EVENT_NAME}\`"
+            echo "Targets: linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64, windows/arm64"
+            echo "Publishing runs only for a \`mcp/vX.Y.Z\` tag push after this job succeeds."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     needs: validate
@@ -81,11 +112,15 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
-      - name: Download binary
+      - name: Download binaries
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
         with:
-          name: gia-mcp-linux-amd64
+          name: gia-mcp-release-assets
           path: dist
+
+      - name: Verify checksums
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS
 
       - name: Create GitHub Release
         env:
@@ -97,4 +132,11 @@ jobs:
             --title "$tag" \
             --verify-tag \
             --generate-notes \
-            dist/gia-mcp
+            dist/gia-mcp-* \
+            dist/SHA256SUMS
+          {
+            echo "### MCP release"
+            echo "Tag: \`${tag}\`"
+            echo "Commit: \`${GITHUB_SHA}\`"
+            echo "Destination: GitHub Release (cross-platform binaries + SHA256SUMS)"
+          } >> "$GITHUB_STEP_SUMMARY"
