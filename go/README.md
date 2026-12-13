@@ -1,6 +1,6 @@
 # Go SDK
 
-The [GiaDB v0.1](../db/SPEC.md) SDK for Go. Requires Go 1.26 or later. The module path is `github.com/anwerj/gia-db/go`. This repository has no Go release tag yet.
+The [GiaDB v0.1](../db/SPEC.md) SDK for Go. Requires Go 1.26 or later. The module path is `github.com/anwerj/gia-db/go`. Install with `go get github.com/anwerj/gia-db/go@v0.0.1`.
 
 The caller supplies the Go context. This example uses `context.Background()`.
 
@@ -119,4 +119,4 @@ Live tests call GitHub and are excluded unless `-tags=live` is set. See [`CONTRI
 
 ## Release status
 
-Not released from this repository. A release tag has the form `go/vX.Y.Z`. See [`RELEASING.md`](../RELEASING.md).
+Released as `go/v0.0.1`. Release tags have the form `go/vX.Y.Z`. See [`RELEASING.md`](../RELEASING.md).

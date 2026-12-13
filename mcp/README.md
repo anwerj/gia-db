@@ -12,11 +12,13 @@ Go 1.26 or newer. Build it from this directory:
 go build -o gia-mcp .
 ```
 
-The module uses a local `replace` directive for the Go SDK. A published release must require a published SDK version instead of that path.
+The module requires the published Go SDK (`github.com/anwerj/gia-db/go v0.0.1`) rather than a local `replace` directive.
 
-For the `mcp/v0.0.1` release, publish `go/v0.0.1` first, then replace the local
-SDK dependency with `github.com/anwerj/gia-db/go v0.0.1` before creating the MCP
-tag.
+Install from source with Go 1.26 or newer, or download a prebuilt binary and `SHA256SUMS` from the `mcp/v0.0.1` GitHub Release:
+
+```sh
+go install github.com/anwerj/gia-db/mcp@v0.0.1
+```
 
 ## Configuration
 
