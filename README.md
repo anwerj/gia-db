@@ -83,13 +83,29 @@ Imagine giving Cursor, Claude, OpenCode, and other tools access to the same coll
 
 That's the kind of problem GiaDB is meant to explore.
 
+## Install
+
+**Go SDK** (requires Go 1.26 or later):
+
+```sh
+go get github.com/anwerj/gia-db/go@v0.0.1
+```
+
+**MCP adapter (`gia-mcp`)**:
+
+```sh
+go install github.com/anwerj/gia-db/mcp@v0.0.1
+```
+
+Or download a prebuilt binary (`linux`, `darwin`, `windows` for `amd64` and `arm64`) and `SHA256SUMS` from the [`mcp/v0.0.1` release](https://github.com/anwerj/gia-db/releases/tag/mcp/v0.0.1).
+
 ## Connect a GitHub repository
 
 A GitHub repository is the database. Create one for this data, with Issues enabled, then give GiaDB a token that can read and write issues in that repository.
 
-Every issue that is not a pull request is a resource, so keep this repository for GiaDB records.
+Every non-pull-request issue in the repository is a GiaDB resource, so keep this repository for GiaDB records.
 
-1. Create the repository. The example in the screenshots is `anwerj/gia-db-example-store`.
+1. Create the repository. To see a live public database first, browse [`anwerj/gia-db-example-store`](https://github.com/anwerj/gia-db-example-store/issues).
 2. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Set the resource owner to the account that owns the repository, choose **Only select repositories**, and select that repository.
 3. Grant **Issues: Read and write**. Leave **Metadata** at **Read-only**. GitHub requires Metadata.
 4. Copy the token when GitHub shows it, and keep it outside the repository.
@@ -103,6 +119,107 @@ export GIADB_TOKEN=github_pat_...
 ```
 
 The Go SDK takes the same three values as `Owner`, `Repository`, and `Token`. Field-by-field setup, the token screenshots, and an MCP client example are in [`INTEGRATIONS.md`](INTEGRATIONS.md).
+
+## Use cases
+
+Because labels are optional caller-chosen metadata and issue/comment bodies are stored unchanged, the same small API supports several patterns.
+
+### 1. Shared AI agent skills and preferences (MCP)
+
+Keep reusable instructions, personas, and coding preferences in one private repository, then point Cursor, Claude, OpenCode, or any other MCP client at `gia-mcp`:
+
+```json
+{
+  "mcpServers": {
+    "gia-db": {
+      "command": "gia-mcp",
+      "env": {
+        "GIADB_OWNER": "your-user",
+        "GIADB_REPOSITORY": "agent-skills",
+        "GIADB_TOKEN": "github_pat_..."
+      }
+    }
+  }
+}
+```
+
+Use caller-chosen labels as query keys (for example `kind/skill`, `topic/go`, `scope/global`), and keep the instruction text in the body:
+
+- Save a skill with `create_resource` (`title`, `body`, `labels: ["kind/skill", "topic/go"]`).
+- Load matching skills in any tool with `list_resources` (`state: "active"`, `labels: ["kind/skill", "topic/go"]`).
+- Append lessons learned without rewriting the original skill via `new_section`, and read them back with `list_sections`.
+
+You can review, edit, or share access to those skills directly in GitHub's Issues UI.
+
+### 2. Multi-facet catalog and search (live example)
+
+[`anwerj/gia-db-example-store`](https://github.com/anwerj/gia-db-example-store/issues) is a public GiaDB repository containing a 25-record animal catalog (#3–#27) tagged with caller-chosen facet labels such as `gia/animal`, `gia/habitat/land`, `gia/habitat/water`, `gia/habitat/air`, `gia/diet/herbivore`, `gia/diet/carnivore`, and `gia/diet/omnivore`.
+
+Because `List` requires every supplied label to be present, combining labels works like a multi-facet filter—and `TextMatch` searches across titles, bodies, and comments:
+
+```go
+ctx := context.Background()
+
+client, err := gia.NewClient(gia.Options{
+    Owner:      "anwerj",
+    Repository: "gia-db-example-store",
+    Token:      os.Getenv("GIADB_TOKEN"),
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+// Multi-label intersection: animals living in BOTH land and water
+// (matches Emperor penguin, Nile crocodile, American bullfrog).
+amphibious, err := client.List(ctx, gia.ListOptions{
+    State:     gia.StateFilterActive,
+    AllLabels: []string{"gia/animal", "gia/habitat/land", "gia/habitat/water"},
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+// Full-text search across titles, bodies, and comments
+// (matches Green sea turtle and West Indian manatee).
+seagrassEaters, err := client.List(ctx, gia.ListOptions{
+    State:     gia.StateFilterActive,
+    TextMatch: "seagrass",
+})
+if err != nil {
+    log.Fatal(err)
+}
+```
+
+### 3. Personal knowledge base and evolving notes
+
+Use one issue per note or topic, and treat comments as append-only dated entries:
+
+- Store the core summary in the resource body (`create_resource` / `Create`).
+- Append follow-ups, links, or meeting notes as sections (`new_section` / `NewSection`), then page through them with `list_sections` / `ListSections`.
+- Search across everything with `text_match` / `TextMatch`, or filter titles with `title_match` / `TitleMatch`.
+- Retire outdated notes with `forget_resource` / `Forget` (closes the issue without deleting history) and restore them later with `reopen_resource` / `Reopen`.
+
+### 4. Lightweight internal registry or structured config store
+
+Because the SDK passes issue and comment bodies through unchanged—without injecting metadata or rewriting whitespace—you can store JSON, YAML, or TOML directly in the body and parse it as-is.
+
+For small registries polled by a CLI or service, pass the previous `ETag` to `Get` for conditional reads:
+
+```go
+res, _, err := client.Get(ctx, resourceID, gia.GetOptions{
+    IfNoneMatch: lastETag,
+})
+if gia.IsCode(err, gia.CodeNotModified) {
+    // Unchanged since last fetch; reuse cached payload.
+} else if err != nil {
+    log.Fatal(err)
+} else {
+    lastETag = res.ETag
+    // Parse res.Body (exact caller-stored JSON, YAML, or Markdown).
+}
+```
+
+Repository visibility, GitHub team permissions, and issue edit history act as your access control and audit log.
 
 ## API at a glance
 
